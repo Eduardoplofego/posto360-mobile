@@ -3,7 +3,9 @@ import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:posto360/modules/chamados/domain/models/chamado_campo_model.dart';
 import 'package:posto360/modules/chamados/domain/models/chamado_tanque_model.dart';
+import 'package:posto360/modules/chamados/domain/models/upload_pdf_dto.dart';
 import 'package:posto360/modules/chamados/domain/models/upload_photo_dto.dart';
+import 'package:posto360/modules/chamados/widgets/editar_pdf_widget.dart';
 import 'package:posto360/modules/chamados/widgets/editar_photo_widget.dart';
 import 'package:posto360/modules/core/domain/ui/posto_app_ui_configurations.dart';
 
@@ -19,6 +21,11 @@ class EditarCampoCardWidget extends StatelessWidget {
   final void Function(int index) onRemoverUpload;
   final Map<String, String> litrosPorTanque;
   final void Function(String tanqueId, String valor) onLitrosTanqueChanged;
+  final List<UploadPdfDto> pdfsNovos;
+  final bool Function(String url) isPdfMarcado;
+  final void Function(String url) onToggleRemocaoPdf;
+  final void Function(List<UploadPdfDto> pdfs) onAdicionarPdfs;
+  final void Function(int index) onRemoverPdfNovo;
 
   const EditarCampoCardWidget({
     super.key,
@@ -32,6 +39,11 @@ class EditarCampoCardWidget extends StatelessWidget {
     required this.onRemoverUpload,
     required this.litrosPorTanque,
     required this.onLitrosTanqueChanged,
+    required this.pdfsNovos,
+    required this.isPdfMarcado,
+    required this.onToggleRemocaoPdf,
+    required this.onAdicionarPdfs,
+    required this.onRemoverPdfNovo,
     this.pendente = false,
   });
 
@@ -130,6 +142,15 @@ class EditarCampoCardWidget extends StatelessWidget {
           onToggleExclusao: onToggleExclusaoFoto,
           onAdicionarUpload: onAdicionarUpload,
           onRemoverUpload: onRemoverUpload,
+        );
+      case ChamadoCampoTipo.pdf:
+        return EditarPdfWidget(
+          campo: campo,
+          novos: pdfsNovos,
+          isMarcadoParaRemocao: isPdfMarcado,
+          onToggleRemocao: onToggleRemocaoPdf,
+          onAdicionar: onAdicionarPdfs,
+          onRemoverNovo: onRemoverPdfNovo,
         );
       case ChamadoCampoTipo.tanques:
         return _EditarTanques(
@@ -797,6 +818,8 @@ class _TipoIcon extends StatelessWidget {
         return Icons.checklist_rounded;
       case ChamadoCampoTipo.photo:
         return Icons.image_outlined;
+      case ChamadoCampoTipo.pdf:
+        return Icons.picture_as_pdf_outlined;
       case ChamadoCampoTipo.tanques:
         return Icons.local_gas_station_outlined;
       case ChamadoCampoTipo.date:

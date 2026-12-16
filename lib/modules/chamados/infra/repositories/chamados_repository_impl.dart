@@ -1,12 +1,15 @@
 import 'dart:developer';
+import 'dart:io';
 
 import 'package:posto360/modules/chamados/domain/models/chamado_campo_model.dart';
 import 'package:posto360/modules/chamados/domain/models/chamado_model.dart';
 import 'package:posto360/modules/chamados/domain/models/chamado_template_model.dart';
+import 'package:posto360/modules/chamados/domain/models/upload_pdf_dto.dart';
 import 'package:posto360/modules/chamados/domain/repositories/chamados_repository.dart';
 import 'package:posto360/modules/core/domain/dto/result_action_dto.dart';
 import 'package:posto360/modules/core/domain/rest_client/api_routes/api_routes.dart';
 import 'package:posto360/modules/core/domain/rest_client/posto_rest_client.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 class ChamadosRepositoryImpl extends ChamadosRepository {
   final PostoRestClient _postoRestClient;
@@ -167,6 +170,67 @@ class ChamadosRepositoryImpl extends ChamadosRepository {
       );
     }
   }
+
+  @override
+  Future<ResultActionDTO<String?>> enviarPdf({
+    required int chamadoId,
+    required int respostaId,
+    required UploadPdfDto pdf,
+  }) async {
+    try {
+      // 1. URL assinada no Desktop: o PDF nao passa pelo Vercel, que limita o
+      // corpo da requisicao a 4,5 MB.
+      final result = await _postoRestClient.post(
+        ApiRoutes.chamadosUrlUploadPdf(),
+        {
+          'chamadoId': chamadoId,
+          'respostaId': respostaId,
+          'nome': pdf.nome,
+          'tamanho': pdf.tamanho,
+        },
+      );
+      final status = result.statusCode;
+      final body = result.body;
+      if (status == null || status < 200 || status >= 300 || body is! Map) {
+        final mensagem = body is Map ? body['message']?.toString() : null;
+        return ResultActionDTO.failure(
+          mensagem ?? 'Erro ${status ?? ''} ao preparar envio de "${pdf.nome}"',
+          null,
+        );
+      }
+      final url = UrlUploadPdfDto.fromMap(Map<String, dynamic>.from(body));
+      if (url.path.isEmpty || url.token.isEmpty || url.publicUrl.isEmpty) {
+        return ResultActionDTO.failure('Resposta inválida do servidor', null);
+      }
+
+      // 2. Upload direto no Storage, lendo do disco (sem carregar 20 MB na
+      // memoria). O bucket recusa o que nao for PDF ou passar de 20 MB.
+      await Supabase.instance.client.storage
+          .from(_bucketPdf)
+          .uploadToSignedUrl(
+            url.path,
+            url.token,
+            File(pdf.path),
+            const FileOptions(contentType: 'application/pdf'),
+          );
+
+      return ResultActionDTO.success(data: url.publicUrl);
+    } on StorageException catch (e, s) {
+      log('Erro upload PDF chamado', error: e, stackTrace: s);
+      return ResultActionDTO.failure(
+        'Não foi possível enviar "${pdf.nome}": ${e.message}',
+        null,
+      );
+    } catch (e, s) {
+      log('Erro enviar PDF chamado', error: e, stackTrace: s);
+      return ResultActionDTO.failure(
+        'Não foi possível enviar "${pdf.nome}". Verifique a conexão.',
+        null,
+      );
+    }
+  }
+
+  static const _bucketPdf = 'chamados-arquivos';
 
   int? _extrairChamadoId(dynamic body) {
     int? toInt(dynamic v) {

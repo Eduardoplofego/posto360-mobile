@@ -104,6 +104,8 @@ class ApiRoutes {
       '$_backendBaseUrl/api/mobile/chamados/abrir-chamado';
   static const _chamadosAtualizarCampos =
       '$_backendBaseUrl/api/mobile/chamados/atualizar-campos';
+  static const _chamadosUrlUploadPdf =
+      '$_backendBaseUrl/api/mobile/chamados/url-upload-pdf';
   static const _motoristasDashboard =
       '$_backendBaseUrl/api/mobile/motorista/dashboard';
 
@@ -163,5 +165,6 @@ class ApiRoutes {
   static String chamadosDadosAbrir() => _chamadosDadosAbrir;
   static String chamadosAbrir() => _chamadosAbrir;
   static String chamadosAtualizarCampos() => _chamadosAtualizarCampos;
+  static String chamadosUrlUploadPdf() => _chamadosUrlUploadPdf;
   static String motoristasDashboard() => _motoristasDashboard;
 }

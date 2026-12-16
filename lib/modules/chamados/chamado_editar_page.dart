@@ -177,6 +177,15 @@ class ChamadoEditarPage extends GetView<ChamadoEditarController> {
                         litrosPorTanque: controller.litrosAtuais(campo),
                         onLitrosTanqueChanged: (tanqueId, valor) => controller
                             .setLitrosTanque(campo.id, tanqueId, valor),
+                        pdfsNovos: controller.pdfsNovosFor(campo.id),
+                        isPdfMarcado: (url) =>
+                            controller.isPdfMarcadoParaRemocao(campo.id, url),
+                        onToggleRemocaoPdf: (url) =>
+                            controller.toggleRemocaoPdf(campo.id, url),
+                        onAdicionarPdfs: (pdfs) =>
+                            controller.adicionarPdfs(campo.id, pdfs),
+                        onRemoverPdfNovo: (index) =>
+                            controller.removerPdfNovo(campo.id, index),
                       ),
                     ),
                   ),
@@ -347,7 +356,11 @@ class _SaveBar extends StatelessWidget {
                   )
                 : const Icon(Icons.save_rounded, size: 18),
             label: Text(
-              controller.isSaving ? 'Salvando...' : 'Salvar respostas',
+              !controller.isSaving
+                  ? 'Salvar respostas'
+                  : controller.progressoEnvio.isNotEmpty
+                  ? controller.progressoEnvio
+                  : 'Salvando...',
             ),
             style: ElevatedButton.styleFrom(
               foregroundColor: Colors.white,

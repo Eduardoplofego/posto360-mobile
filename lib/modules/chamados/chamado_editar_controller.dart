@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:get/get.dart';
 import 'package:posto360/modules/chamados/domain/models/chamado_campo_model.dart';
 import 'package:posto360/modules/chamados/domain/models/chamado_model.dart';
+import 'package:posto360/modules/chamados/domain/models/upload_pdf_dto.dart';
 import 'package:posto360/modules/chamados/domain/models/upload_photo_dto.dart';
 import 'package:posto360/modules/chamados/infra/services/chamados_service.dart';
 
@@ -25,11 +26,18 @@ class ChamadoEditarController extends GetxController {
   final _photoDeletions = <int, Set<String>>{}.obs;
   final _photoUploads = <int, List<UploadPhotoDto>>{}.obs;
   final _editsTanques = <int, Map<String, String>>{}.obs;
+  final _pdfRemocoes = <int, Set<String>>{}.obs;
+  final _pdfsNovos = <int, List<UploadPdfDto>>{}.obs;
+  final _progressoEnvio = ''.obs;
 
   bool get isLoading => _loading.value;
   bool get isSaving => _saving.value;
   String get errorMessage => _errorMessage.value;
   bool get hasError => _errorMessage.value.isNotEmpty;
+
+  /// Texto de progresso enquanto os PDFs sobem ao salvar (ex.: "Enviando PDF
+  /// 1 de 3..."); vazio fora disso.
+  String get progressoEnvio => _progressoEnvio.value;
   List<ChamadoCampoModel> get campos => _campos.toList();
   ChamadoModel? get chamado => chamadoArg;
 
@@ -92,11 +100,43 @@ class ChamadoEditarController extends GetxController {
     }
   }
 
+  bool isPdfMarcadoParaRemocao(int campoId, String url) =>
+      _pdfRemocoes[campoId]?.contains(url) ?? false;
+
+  List<UploadPdfDto> pdfsNovosFor(int campoId) =>
+      _pdfsNovos[campoId] ?? const [];
+
+  void toggleRemocaoPdf(int campoId, String url) {
+    final atual = Set<String>.from(_pdfRemocoes[campoId] ?? <String>{});
+    if (!atual.remove(url)) atual.add(url);
+    _pdfRemocoes[campoId] = atual;
+  }
+
+  void adicionarPdfs(int campoId, List<UploadPdfDto> pdfs) {
+    final atual = List<UploadPdfDto>.from(
+      _pdfsNovos[campoId] ?? <UploadPdfDto>[],
+    );
+    atual.addAll(pdfs);
+    _pdfsNovos[campoId] = atual;
+  }
+
+  void removerPdfNovo(int campoId, int index) {
+    final atual = List<UploadPdfDto>.from(
+      _pdfsNovos[campoId] ?? <UploadPdfDto>[],
+    );
+    if (index >= 0 && index < atual.length) {
+      atual.removeAt(index);
+      _pdfsNovos[campoId] = atual;
+    }
+  }
+
   bool temAlteracoes() {
     if (_editsTexto.isNotEmpty) return true;
     if (_photoDeletions.values.any((s) => s.isNotEmpty)) return true;
     if (_photoUploads.values.any((l) => l.isNotEmpty)) return true;
     if (_editsTanques.values.any((m) => m.isNotEmpty)) return true;
+    if (_pdfRemocoes.values.any((s) => s.isNotEmpty)) return true;
+    if (_pdfsNovos.values.any((l) => l.isNotEmpty)) return true;
     return false;
   }
 
@@ -108,6 +148,12 @@ class ChamadoEditarController extends GetxController {
           .length;
       final novas = uploadsFor(campo.id).length;
       return (mantidas + novas) == 0;
+    }
+    if (campo.tipo == ChamadoCampoTipo.pdf) {
+      final mantidos = campo.arquivos
+          .where((a) => !isPdfMarcadoParaRemocao(campo.id, a.url))
+          .length;
+      return (mantidos + pdfsNovosFor(campo.id).length) == 0;
     }
     if (campo.tipo == ChamadoCampoTipo.tanques) {
       // A carga raramente vai para todos os tanques, entao basta um lancado.
@@ -155,6 +201,8 @@ class ChamadoEditarController extends GetxController {
       _photoDeletions.clear();
       _photoUploads.clear();
       _editsTanques.clear();
+      _pdfRemocoes.clear();
+      _pdfsNovos.clear();
     } else {
       _errorMessage.value = result.message;
       _campos.clear();
@@ -171,11 +219,20 @@ class ChamadoEditarController extends GetxController {
         error: 'Preencha os campos obrigatórios: $nomes',
       );
     }
-    final payload = _montarPayload();
-    if (payload.isEmpty) {
+    if (!temAlteracoes()) {
       return (ok: true, error: null);
     }
     _saving.value = true;
+    final erroEnvio = await _enviarPdfsNovos();
+    if (erroEnvio != null) {
+      _saving.value = false;
+      return (ok: false, error: erroEnvio);
+    }
+    final payload = _montarPayload();
+    if (payload.isEmpty) {
+      _saving.value = false;
+      return (ok: true, error: null);
+    }
     final result = await _chamadosService.atualizarCampos(
       chamadoId: chamadoId,
       campos: payload,
@@ -187,6 +244,35 @@ class ChamadoEditarController extends GetxController {
     }
     _saving.value = false;
     return (ok: false, error: result.message);
+  }
+
+  /// Sobe para o Storage os PDFs escolhidos que ainda nao subiram. Para no
+  /// primeiro erro; os que ja subiram guardam a URL e nao sobem de novo na
+  /// proxima tentativa. Devolve a mensagem de erro, ou null se deu tudo certo.
+  Future<String?> _enviarPdfsNovos() async {
+    final pendentes = <(int, UploadPdfDto)>[
+      for (final entry in _pdfsNovos.entries)
+        for (final pdf in entry.value)
+          if (pdf.urlEnviada == null) (entry.key, pdf),
+    ];
+    try {
+      for (var i = 0; i < pendentes.length; i++) {
+        final (campoId, pdf) = pendentes[i];
+        _progressoEnvio.value = pendentes.length == 1
+            ? 'Enviando PDF...'
+            : 'Enviando PDF ${i + 1} de ${pendentes.length}...';
+        final result = await _chamadosService.enviarPdf(
+          chamadoId: chamadoId,
+          respostaId: campoId,
+          pdf: pdf,
+        );
+        if (!result.success || result.data == null) return result.message;
+        pdf.urlEnviada = result.data;
+      }
+      return null;
+    } finally {
+      _progressoEnvio.value = '';
+    }
   }
 
   /// Litros validos por tanque, na ordem em que os tanques vieram da API.
@@ -231,6 +317,22 @@ class ChamadoEditarController extends GetxController {
           'id': campo.id,
           'tipo': campo.tipoRaw,
           'valorJson': entries,
+        });
+      } else if (campo.tipo == ChamadoCampoTipo.pdf) {
+        final remocoes = _pdfRemocoes[campo.id] ?? <String>{};
+        final novos = _pdfsNovos[campo.id] ?? <UploadPdfDto>[];
+        if (remocoes.isEmpty && novos.isEmpty) continue;
+        // Lista FINAL do campo: o Desktop grava exatamente estes PDFs e apaga
+        // do Storage os que sairam.
+        out.add({
+          'id': campo.id,
+          'tipo': campo.tipoRaw,
+          'valorJson': [
+            for (final arquivo in campo.arquivos)
+              if (!remocoes.contains(arquivo.url)) {'url': arquivo.url},
+            for (final pdf in novos)
+              if (pdf.urlEnviada != null) {'url': pdf.urlEnviada},
+          ],
         });
       } else if (campo.tipo == ChamadoCampoTipo.tanques) {
         final edits = _editsTanques[campo.id];

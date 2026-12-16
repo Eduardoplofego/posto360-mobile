@@ -1,3 +1,4 @@
+import 'package:posto360/modules/chamados/domain/models/chamado_campo_arquivo_model.dart';
 import 'package:posto360/modules/chamados/domain/models/chamado_campo_foto_model.dart';
 import 'package:posto360/modules/chamados/domain/models/chamado_tanque_model.dart';
 
@@ -7,6 +8,7 @@ enum ChamadoCampoTipo {
   boolean,
   select,
   photo,
+  pdf,
   tanques,
   date,
   unknown,
@@ -25,6 +27,8 @@ ChamadoCampoTipo _parseTipo(String? raw) {
       return ChamadoCampoTipo.select;
     case 'photo':
       return ChamadoCampoTipo.photo;
+    case 'pdf':
+      return ChamadoCampoTipo.pdf;
     case 'tanques':
       return ChamadoCampoTipo.tanques;
     case 'date':
@@ -39,6 +43,9 @@ class ChamadoCampoModel {
   final String descricao;
   final String? valorTexto;
   final List<ChamadoCampoFotoModel> fotos;
+
+  /// PDFs ja salvos. So vem preenchido em campo tipo `pdf`.
+  final List<ChamadoCampoArquivoModel> arquivos;
   final List<String> opcoes;
   final bool obrigatorio;
   final int ordem;
@@ -57,6 +64,7 @@ class ChamadoCampoModel {
     required this.descricao,
     required this.valorTexto,
     required this.fotos,
+    required this.arquivos,
     required this.opcoes,
     required this.obrigatorio,
     required this.ordem,
@@ -69,6 +77,7 @@ class ChamadoCampoModel {
 
   bool get hasResposta {
     if (tipo == ChamadoCampoTipo.photo) return fotos.isNotEmpty;
+    if (tipo == ChamadoCampoTipo.pdf) return arquivos.isNotEmpty;
     if (tipo == ChamadoCampoTipo.tanques) return litrosPorTanque.isNotEmpty;
     return (valorTexto ?? '').trim().isNotEmpty;
   }
@@ -78,14 +87,18 @@ class ChamadoCampoModel {
     final tipo = _parseTipo(tipoRaw);
 
     // `valorJson` carrega coisas diferentes conforme o tipo: fotos no campo de
-    // foto, litros por tanque no campo de tanques.
+    // foto, PDFs no campo de pdf, litros por tanque no campo de tanques.
     final rawJson = map['valorJson'];
     final fotos = <ChamadoCampoFotoModel>[];
+    final arquivos = <ChamadoCampoArquivoModel>[];
     final litrosPorTanque = <String, double>{};
     if (rawJson is List) {
       for (final item in rawJson) {
         if (item is! Map<String, dynamic>) continue;
-        if (tipo == ChamadoCampoTipo.tanques) {
+        if (tipo == ChamadoCampoTipo.pdf) {
+          final arquivo = ChamadoCampoArquivoModel.fromMap(item);
+          if (arquivo.url.isNotEmpty) arquivos.add(arquivo);
+        } else if (tipo == ChamadoCampoTipo.tanques) {
           final tanqueId = (item['tanqueId'] ?? '').toString();
           final litros = (item['litros'] as num?)?.toDouble();
           if (tanqueId.isNotEmpty && litros != null) {
@@ -115,6 +128,7 @@ class ChamadoCampoModel {
       descricao: map['descricao'] ?? '',
       valorTexto: map['valorTexto']?.toString(),
       fotos: fotos,
+      arquivos: arquivos,
       opcoes: opcoes,
       obrigatorio: map['obrigatorio'] == true,
       ordem: (map['ordem'] as num?)?.toInt() ?? 0,

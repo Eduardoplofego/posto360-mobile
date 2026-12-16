@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:posto360/modules/chamados/domain/models/chamado_campo_model.dart';
 import 'package:posto360/modules/chamados/widgets/campo_date_widget.dart';
+import 'package:posto360/modules/chamados/widgets/campo_pdf_widget.dart';
 import 'package:posto360/modules/chamados/widgets/campo_photo_widget.dart';
 import 'package:posto360/modules/chamados/widgets/campo_select_widget.dart';
 import 'package:posto360/modules/chamados/widgets/campo_text_widget.dart';
@@ -78,6 +79,8 @@ class CampoCardWidget extends StatelessWidget {
         return CampoSelectWidget(campo: campo);
       case ChamadoCampoTipo.photo:
         return CampoPhotoWidget(campo: campo);
+      case ChamadoCampoTipo.pdf:
+        return CampoPdfWidget(campo: campo);
       case ChamadoCampoTipo.tanques:
         return _CampoTanquesReadOnly(campo: campo);
       case ChamadoCampoTipo.date:
@@ -120,6 +123,8 @@ class _TipoIcon extends StatelessWidget {
         return Icons.checklist_rounded;
       case ChamadoCampoTipo.photo:
         return Icons.image_outlined;
+      case ChamadoCampoTipo.pdf:
+        return Icons.picture_as_pdf_outlined;
       case ChamadoCampoTipo.tanques:
         return Icons.local_gas_station_outlined;
       case ChamadoCampoTipo.date:

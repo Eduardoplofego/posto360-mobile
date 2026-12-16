@@ -1,6 +1,7 @@
 import 'package:posto360/modules/chamados/domain/models/chamado_campo_model.dart';
 import 'package:posto360/modules/chamados/domain/models/chamado_model.dart';
 import 'package:posto360/modules/chamados/domain/models/chamado_template_model.dart';
+import 'package:posto360/modules/chamados/domain/models/upload_pdf_dto.dart';
 import 'package:posto360/modules/chamados/domain/repositories/chamados_repository.dart';
 import 'package:posto360/modules/chamados/infra/services/chamados_service.dart';
 import 'package:posto360/modules/core/domain/dto/result_action_dto.dart';
@@ -56,4 +57,15 @@ class ChamadosServiceImpl extends ChamadosService {
         chamadoId: chamadoId,
         campos: campos,
       );
+
+  @override
+  Future<ResultActionDTO<String?>> enviarPdf({
+    required int chamadoId,
+    required int respostaId,
+    required UploadPdfDto pdf,
+  }) async => await _chamadosRepository.enviarPdf(
+    chamadoId: chamadoId,
+    respostaId: respostaId,
+    pdf: pdf,
+  );
 }
