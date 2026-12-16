@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:posto360/modules/chamados/domain/models/chamado_campo_model.dart';
+import 'package:posto360/modules/chamados/domain/models/chamado_funcionario_model.dart';
 import 'package:posto360/modules/chamados/domain/models/chamado_tanque_model.dart';
 import 'package:posto360/modules/chamados/domain/models/upload_pdf_dto.dart';
 import 'package:posto360/modules/chamados/domain/models/upload_photo_dto.dart';
+import 'package:posto360/modules/chamados/widgets/editar_funcionario_widget.dart';
 import 'package:posto360/modules/chamados/widgets/editar_pdf_widget.dart';
 import 'package:posto360/modules/chamados/widgets/editar_photo_widget.dart';
 import 'package:posto360/modules/core/domain/ui/posto_app_ui_configurations.dart';
@@ -26,6 +28,8 @@ class EditarCampoCardWidget extends StatelessWidget {
   final void Function(String url) onToggleRemocaoPdf;
   final void Function(List<UploadPdfDto> pdfs) onAdicionarPdfs;
   final void Function(int index) onRemoverPdfNovo;
+  final ChamadoFuncionarioModel? funcionarioSelecionado;
+  final ValueChanged<ChamadoFuncionarioModel?> onFuncionarioChanged;
 
   const EditarCampoCardWidget({
     super.key,
@@ -44,6 +48,8 @@ class EditarCampoCardWidget extends StatelessWidget {
     required this.onToggleRemocaoPdf,
     required this.onAdicionarPdfs,
     required this.onRemoverPdfNovo,
+    required this.funcionarioSelecionado,
+    required this.onFuncionarioChanged,
     this.pendente = false,
   });
 
@@ -157,6 +163,12 @@ class EditarCampoCardWidget extends StatelessWidget {
           tanques: campo.tanques,
           litrosPorTanque: litrosPorTanque,
           onChanged: onLitrosTanqueChanged,
+        );
+      case ChamadoCampoTipo.funcionario:
+        return EditarFuncionarioWidget(
+          campo: campo,
+          selecionado: funcionarioSelecionado,
+          onChanged: onFuncionarioChanged,
         );
       case ChamadoCampoTipo.date:
         return _EditarDate(valor: valorAtual, onChanged: onChanged);
@@ -822,6 +834,8 @@ class _TipoIcon extends StatelessWidget {
         return Icons.picture_as_pdf_outlined;
       case ChamadoCampoTipo.tanques:
         return Icons.local_gas_station_outlined;
+      case ChamadoCampoTipo.funcionario:
+        return Icons.badge_outlined;
       case ChamadoCampoTipo.date:
         return Icons.calendar_today_rounded;
       case ChamadoCampoTipo.unknown:

@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:get/get.dart';
 import 'package:posto360/modules/chamados/domain/models/chamado_campo_model.dart';
+import 'package:posto360/modules/chamados/domain/models/chamado_funcionario_model.dart';
 import 'package:posto360/modules/chamados/domain/models/chamado_model.dart';
 import 'package:posto360/modules/chamados/domain/models/upload_pdf_dto.dart';
 import 'package:posto360/modules/chamados/domain/models/upload_photo_dto.dart';
@@ -28,6 +29,10 @@ class ChamadoEditarController extends GetxController {
   final _editsTanques = <int, Map<String, String>>{}.obs;
   final _pdfRemocoes = <int, Set<String>>{}.obs;
   final _pdfsNovos = <int, List<UploadPdfDto>>{}.obs;
+
+  /// Escolha do campo `funcionario` feita nesta sessao. A chave so existe
+  /// quando o usuario mudou o campo; valor null quer dizer que ele limpou.
+  final _editsFuncionario = <int, ChamadoFuncionarioModel?>{}.obs;
   final _progressoEnvio = ''.obs;
 
   bool get isLoading => _loading.value;
@@ -130,6 +135,28 @@ class ChamadoEditarController extends GetxController {
     }
   }
 
+  /// Colaborador do campo `funcionario`: o que o usuario escolheu nesta sessao
+  /// (null se limpou) ou, se nao mexeu no campo, o que ja estava salvo.
+  ChamadoFuncionarioModel? funcionarioAtual(ChamadoCampoModel campo) {
+    if (_editsFuncionario.containsKey(campo.id)) {
+      return _editsFuncionario[campo.id];
+    }
+    return campo.funcionario;
+  }
+
+  void setFuncionario(
+    ChamadoCampoModel campo,
+    ChamadoFuncionarioModel? funcionario,
+  ) {
+    // Voltar para quem ja estava salvo (ou limpar um campo que ja estava
+    // vazio) nao e alteracao: o campo sai do que vai ser enviado.
+    if (funcionario?.id == campo.funcionario?.id) {
+      _editsFuncionario.remove(campo.id);
+    } else {
+      _editsFuncionario[campo.id] = funcionario;
+    }
+  }
+
   bool temAlteracoes() {
     if (_editsTexto.isNotEmpty) return true;
     if (_photoDeletions.values.any((s) => s.isNotEmpty)) return true;
@@ -137,6 +164,7 @@ class ChamadoEditarController extends GetxController {
     if (_editsTanques.values.any((m) => m.isNotEmpty)) return true;
     if (_pdfRemocoes.values.any((s) => s.isNotEmpty)) return true;
     if (_pdfsNovos.values.any((l) => l.isNotEmpty)) return true;
+    if (_editsFuncionario.isNotEmpty) return true;
     return false;
   }
 
@@ -158,6 +186,9 @@ class ChamadoEditarController extends GetxController {
     if (campo.tipo == ChamadoCampoTipo.tanques) {
       // A carga raramente vai para todos os tanques, entao basta um lancado.
       return _lancamentosTanques(campo).isEmpty;
+    }
+    if (campo.tipo == ChamadoCampoTipo.funcionario) {
+      return funcionarioAtual(campo) == null;
     }
     final v = (valorTextoAtual(campo) ?? '').trim();
     return v.isEmpty;
@@ -203,6 +234,7 @@ class ChamadoEditarController extends GetxController {
       _editsTanques.clear();
       _pdfRemocoes.clear();
       _pdfsNovos.clear();
+      _editsFuncionario.clear();
     } else {
       _errorMessage.value = result.message;
       _campos.clear();
@@ -343,6 +375,18 @@ class ChamadoEditarController extends GetxController {
           'id': campo.id,
           'tipo': campo.tipoRaw,
           'valorJson': _lancamentosTanques(campo),
+        });
+      } else if (campo.tipo == ChamadoCampoTipo.funcionario) {
+        if (!_editsFuncionario.containsKey(campo.id)) continue;
+        final escolhido = _editsFuncionario[campo.id];
+        // Vai so o id: o nome quem grava e o Desktop, a partir do cadastro.
+        // Lista vazia limpa o campo.
+        out.add({
+          'id': campo.id,
+          'tipo': campo.tipoRaw,
+          'valorJson': [
+            if (escolhido != null) {'id': escolhido.id},
+          ],
         });
       } else {
         if (!_editsTexto.containsKey(campo.id)) continue;

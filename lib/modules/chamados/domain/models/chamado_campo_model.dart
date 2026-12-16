@@ -1,5 +1,6 @@
 import 'package:posto360/modules/chamados/domain/models/chamado_campo_arquivo_model.dart';
 import 'package:posto360/modules/chamados/domain/models/chamado_campo_foto_model.dart';
+import 'package:posto360/modules/chamados/domain/models/chamado_funcionario_model.dart';
 import 'package:posto360/modules/chamados/domain/models/chamado_tanque_model.dart';
 
 enum ChamadoCampoTipo {
@@ -10,6 +11,7 @@ enum ChamadoCampoTipo {
   photo,
   pdf,
   tanques,
+  funcionario,
   date,
   unknown,
 }
@@ -31,6 +33,8 @@ ChamadoCampoTipo _parseTipo(String? raw) {
       return ChamadoCampoTipo.pdf;
     case 'tanques':
       return ChamadoCampoTipo.tanques;
+    case 'funcionario':
+      return ChamadoCampoTipo.funcionario;
     case 'date':
       return ChamadoCampoTipo.date;
     default:
@@ -59,6 +63,14 @@ class ChamadoCampoModel {
   /// Litros ja lancados por tanque, indexados pelo `tanqueId`.
   final Map<String, double> litrosPorTanque;
 
+  /// Colaboradores ativos da filial do chamado, para escolher. So vem
+  /// preenchido em campo tipo `funcionario`.
+  final List<ChamadoFuncionarioModel> funcionarios;
+
+  /// Colaborador ja salvo no campo `funcionario`. Pode nao estar mais em
+  /// [funcionarios], se saiu da filial depois de escolhido.
+  final ChamadoFuncionarioModel? funcionario;
+
   ChamadoCampoModel({
     required this.id,
     required this.descricao,
@@ -73,12 +85,15 @@ class ChamadoCampoModel {
     required this.tipoRaw,
     required this.tanques,
     required this.litrosPorTanque,
+    required this.funcionarios,
+    required this.funcionario,
   });
 
   bool get hasResposta {
     if (tipo == ChamadoCampoTipo.photo) return fotos.isNotEmpty;
     if (tipo == ChamadoCampoTipo.pdf) return arquivos.isNotEmpty;
     if (tipo == ChamadoCampoTipo.tanques) return litrosPorTanque.isNotEmpty;
+    if (tipo == ChamadoCampoTipo.funcionario) return funcionario != null;
     return (valorTexto ?? '').trim().isNotEmpty;
   }
 
@@ -87,11 +102,13 @@ class ChamadoCampoModel {
     final tipo = _parseTipo(tipoRaw);
 
     // `valorJson` carrega coisas diferentes conforme o tipo: fotos no campo de
-    // foto, PDFs no campo de pdf, litros por tanque no campo de tanques.
+    // foto, PDFs no campo de pdf, litros por tanque no campo de tanques e o
+    // colaborador escolhido no campo de funcionario.
     final rawJson = map['valorJson'];
     final fotos = <ChamadoCampoFotoModel>[];
     final arquivos = <ChamadoCampoArquivoModel>[];
     final litrosPorTanque = <String, double>{};
+    ChamadoFuncionarioModel? funcionarioSalvo;
     if (rawJson is List) {
       for (final item in rawJson) {
         if (item is! Map<String, dynamic>) continue;
@@ -103,6 +120,12 @@ class ChamadoCampoModel {
           final litros = (item['litros'] as num?)?.toDouble();
           if (tanqueId.isNotEmpty && litros != null) {
             litrosPorTanque[tanqueId] = litros;
+          }
+        } else if (tipo == ChamadoCampoTipo.funcionario) {
+          // O campo guarda um colaborador so: vale o primeiro com id.
+          if (funcionarioSalvo == null) {
+            final salvo = ChamadoFuncionarioModel.fromMap(item);
+            if (salvo.id.isNotEmpty) funcionarioSalvo = salvo;
           }
         } else {
           fotos.add(ChamadoCampoFotoModel.fromMap(item));
@@ -117,6 +140,27 @@ class ChamadoCampoModel {
               .map(ChamadoTanqueModel.fromMap)
               .toList()
         : <ChamadoTanqueModel>[];
+
+    final rawFuncionarios = map['funcionarios'];
+    final funcionarios = rawFuncionarios is List
+        ? rawFuncionarios
+              .whereType<Map<String, dynamic>>()
+              .map(ChamadoFuncionarioModel.fromMap)
+              .where((f) => f.id.isNotEmpty)
+              .toList()
+        : <ChamadoFuncionarioModel>[];
+
+    // O salvo vem so com id e nome. Se ele ainda esta na lista da filial, usa
+    // o item da lista, que tambem traz o cargo.
+    ChamadoFuncionarioModel? funcionario = funcionarioSalvo;
+    if (funcionarioSalvo != null) {
+      for (final f in funcionarios) {
+        if (f.id == funcionarioSalvo.id) {
+          funcionario = f;
+          break;
+        }
+      }
+    }
 
     final rawOpcoes = map['opcoes'];
     final opcoes = rawOpcoes is List
@@ -137,6 +181,8 @@ class ChamadoCampoModel {
       tipoRaw: tipoRaw,
       tanques: tanques,
       litrosPorTanque: litrosPorTanque,
+      funcionarios: funcionarios,
+      funcionario: funcionario,
     );
   }
 }

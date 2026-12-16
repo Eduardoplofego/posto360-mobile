@@ -186,6 +186,11 @@ class ChamadoEditarPage extends GetView<ChamadoEditarController> {
                             controller.adicionarPdfs(campo.id, pdfs),
                         onRemoverPdfNovo: (index) =>
                             controller.removerPdfNovo(campo.id, index),
+                        funcionarioSelecionado: controller.funcionarioAtual(
+                          campo,
+                        ),
+                        onFuncionarioChanged: (funcionario) =>
+                            controller.setFuncionario(campo, funcionario),
                       ),
                     ),
                   ),

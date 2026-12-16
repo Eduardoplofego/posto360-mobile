@@ -155,9 +155,16 @@ class ChamadosRepositoryImpl extends ChamadosRepository {
       );
       final status = result.statusCode;
       if (status == null || status < 200 || status >= 300) {
+        // O Desktop explica a recusa em `message` (ex.: o funcionario
+        // escolhido saiu da lista de ativos). Sem ela, fica o texto generico.
+        final body = result.body;
+        final mensagem =
+            body is Map ? body['message']?.toString().trim() : null;
         return ResultActionDTO.failure(
-          'Erro ${status ?? ''} ao atualizar campos: ${result.statusText ?? ''}'
-              .trim(),
+          mensagem != null && mensagem.isNotEmpty
+              ? mensagem
+              : 'Erro ${status ?? ''} ao atualizar campos: ${result.statusText ?? ''}'
+                  .trim(),
           false,
         );
       }
